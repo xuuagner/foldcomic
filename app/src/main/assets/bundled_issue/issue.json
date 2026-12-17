@@ -1,0 +1,22 @@
+{
+  "issueId": "issue-01",
+  "version": 1,
+  "issueNumber": 1,
+  "title": "THE FOLDING HORIZON",
+  "subtitle": "Issue #1 — Prototype Edition",
+  "coverFront": "cover_front.webp",
+  "coverBack": "cover_back.webp",
+  "credits": [
+    { "role": "Created By", "name": "FoldComic Studio" },
+    { "role": "Format", "name": "Galaxy Z Fold 7 Adaptive Edition" },
+    { "role": "Media Engine", "name": "WebP + GIF + MP4" }
+  ],
+  "pages": [
+    { "pageNumber": 1, "title": "Opening Panel", "type": "webp", "file": "page_01.webp" },
+    { "pageNumber": 2, "title": "Across the Crease", "type": "webp", "file": "page_02.webp" },
+    { "pageNumber": 3, "title": "City Lights", "type": "webp", "file": "page_03.webp" },
+    { "pageNumber": 4, "title": "Signal Pulse (GIF)", "type": "gif", "file": "page_04.gif" },
+    { "pageNumber": 5, "title": "Quiet Before Dawn", "type": "webp", "file": "page_05.webp" },
+    { "pageNumber": 6, "title": "Horizon Motion (MP4)", "type": "mp4", "file": "page_06.mp4" }
+  ]
+}
