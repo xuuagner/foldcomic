@@ -159,7 +159,7 @@ private fun GravityOrbitCanvas(
         if (size.width <= 0 || size.height <= 0) return
         val cx = size.width / 2f
         val cy = size.height / 2f
-        val baseR = size.minDimension * 0.22f
+        val baseR = minOf(size.width, size.height) * 0.22f
         listOf(
             Triple(baseR, 210f, true),
             Triple(baseR * 1.45f, -172f, false),
