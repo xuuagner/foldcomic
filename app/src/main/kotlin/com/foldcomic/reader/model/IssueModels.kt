@@ -10,6 +10,7 @@ enum class PageMediaType {
     @SerialName("jpg") JPG,
     @SerialName("gif") GIF,
     @SerialName("mp4") MP4,
+    @SerialName("interactive") INTERACTIVE,
 }
 
 @Serializable
@@ -29,7 +30,8 @@ data class ComicPage(
     val pageNumber: Int,
     val title: String,
     val type: PageMediaType,
-    val file: String,
+    val file: String = "",
+    val scene: String = "",
 )
 
 @Serializable

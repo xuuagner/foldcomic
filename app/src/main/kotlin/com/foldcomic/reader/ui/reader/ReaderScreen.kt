@@ -215,17 +215,29 @@ fun ReaderScreen(
 
                     is ReaderSlot.SinglePage -> {
                         Box(modifier = Modifier.fillMaxSize()) {
-                            MediaPageView(
-                                uri = loadedIssue.resolveMediaUri(slot.page.file),
-                                mediaType = slot.page.type,
-                                contentDescription = slot.page.title,
-                                isActive = isSettledActive,
-                                autoplayVideo = prefs.autoplayVideo,
-                                onTapPage = {
-                                    tapBarVisible = !tapBarVisible
-                                    if (!tapBarVisible) menuExpanded = false
-                                },
-                            )
+                            if (slot.page.type == PageMediaType.INTERACTIVE) {
+                                InteractivePhysicsPanel(
+                                    scene = slot.page.scene,
+                                    title = slot.page.title,
+                                    isActive = isSettledActive,
+                                    onTapMargin = {
+                                        tapBarVisible = !tapBarVisible
+                                        if (!tapBarVisible) menuExpanded = false
+                                    },
+                                )
+                            } else {
+                                MediaPageView(
+                                    uri = loadedIssue.resolveMediaUri(slot.page.file),
+                                    mediaType = slot.page.type,
+                                    contentDescription = slot.page.title,
+                                    isActive = isSettledActive,
+                                    autoplayVideo = prefs.autoplayVideo,
+                                    onTapPage = {
+                                        tapBarVisible = !tapBarVisible
+                                        if (!tapBarVisible) menuExpanded = false
+                                    },
+                                )
+                            }
                             if (slot.page.pageNumber == 1) {
                                 FirstPageContentsBadge(
                                     onClick = { activeModal = ActiveModal.CONTENTS },
@@ -457,14 +469,23 @@ private fun TwoPageSpreadView(
         Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
             val left = slot.leftPage
             if (left != null) {
-                MediaPageView(
-                    uri = loadedIssue.resolveMediaUri(left.file),
-                    mediaType = left.type,
-                    contentDescription = left.title,
-                    isActive = isActive,
-                    autoplayVideo = autoplayVideo,
-                    onTapPage = onTapPage,
-                )
+                if (left.type == PageMediaType.INTERACTIVE) {
+                    InteractivePhysicsPanel(
+                        scene = left.scene,
+                        title = left.title,
+                        isActive = isActive,
+                        onTapMargin = onTapPage,
+                    )
+                } else {
+                    MediaPageView(
+                        uri = loadedIssue.resolveMediaUri(left.file),
+                        mediaType = left.type,
+                        contentDescription = left.title,
+                        isActive = isActive,
+                        autoplayVideo = autoplayVideo,
+                        onTapPage = onTapPage,
+                    )
+                }
                 if (left.pageNumber == 1) {
                     FirstPageContentsBadge(
                         onClick = onOpenContents,
@@ -482,14 +503,23 @@ private fun TwoPageSpreadView(
         Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
             val right = slot.rightPage
             if (right != null) {
-                MediaPageView(
-                    uri = loadedIssue.resolveMediaUri(right.file),
-                    mediaType = right.type,
-                    contentDescription = right.title,
-                    isActive = isActive,
-                    autoplayVideo = autoplayVideo,
-                    onTapPage = onTapPage,
-                )
+                if (right.type == PageMediaType.INTERACTIVE) {
+                    InteractivePhysicsPanel(
+                        scene = right.scene,
+                        title = right.title,
+                        isActive = isActive,
+                        onTapMargin = onTapPage,
+                    )
+                } else {
+                    MediaPageView(
+                        uri = loadedIssue.resolveMediaUri(right.file),
+                        mediaType = right.type,
+                        contentDescription = right.title,
+                        isActive = isActive,
+                        autoplayVideo = autoplayVideo,
+                        onTapPage = onTapPage,
+                    )
+                }
                 if (right.pageNumber == 1) {
                     FirstPageContentsBadge(
                         onClick = onOpenContents,

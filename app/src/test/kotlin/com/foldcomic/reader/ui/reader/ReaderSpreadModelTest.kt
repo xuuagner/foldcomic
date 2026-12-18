@@ -109,4 +109,25 @@ class ReaderSpreadModelTest {
         val finishedAndRestarted = ReaderPrefsState(lastReadPage = 2, hasReachedEndOnce = true)
         assertFalse(finishedAndRestarted.isMidIssue)
     }
+
+    @Test
+    fun interactivePhysicsPages_pairCleanlyInSpreads() {
+        val manifest = IssueManifest(
+            issueId = "issue-02",
+            version = 2,
+            issueNumber = 2,
+            title = "Imperium",
+            coverFront = "front.webp",
+            coverBack = "back.webp",
+            pages = listOf(
+                ComicPage(1, "Augustus", PageMediaType.WEBP, file = "p1.webp"),
+                ComicPage(2, "Orbit", PageMediaType.INTERACTIVE, scene = "gravity_orbit"),
+            ),
+        )
+        val spreads = ReaderSpreadModel.buildSlots(manifest, isSpreadMode = true, SwipeDirection.LTR)
+        val firstSpread = spreads[1] as ReaderSlot.TwoPageSpread
+        assertEquals(PageMediaType.WEBP, firstSpread.leftPage?.type)
+        assertEquals(PageMediaType.INTERACTIVE, firstSpread.rightPage?.type)
+        assertEquals("gravity_orbit", firstSpread.rightPage?.scene)
+    }
 }

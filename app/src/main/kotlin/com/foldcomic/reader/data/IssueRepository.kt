@@ -3,6 +3,7 @@ package com.foldcomic.reader.data
 import android.content.Context
 import android.net.Uri
 import com.foldcomic.reader.model.IssueManifest
+import com.foldcomic.reader.model.PageMediaType
 import com.foldcomic.reader.model.RemoteIssueIndex
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -97,7 +98,11 @@ class IssueRepository(
                 require(File(stagingDir, manifest.coverFront).exists()) { "Missing coverFront asset" }
                 require(File(stagingDir, manifest.coverBack).exists()) { "Missing coverBack asset" }
                 manifest.pages.forEach { page ->
-                    require(File(stagingDir, page.file).exists()) { "Missing page asset: ${page.file}" }
+                    if (page.type == PageMediaType.INTERACTIVE) {
+                        require(page.scene.isNotBlank()) { "Interactive page ${page.pageNumber} missing scene" }
+                    } else {
+                        require(File(stagingDir, page.file).exists()) { "Missing page asset: ${page.file}" }
+                    }
                 }
 
                 // Swap atomically: delete old downloaded issue only after staging is verified
@@ -180,9 +185,7 @@ class IssueRepository(
     }
 
     companion object {
-        // Replace with your GitHub raw/pages URL when publishing issues, e.g.:
-        // https://raw.githubusercontent.com/<user>/<repo>/main/latest-issue.json
         const val DEFAULT_REMOTE_INDEX_URL =
-            "https://raw.githubusercontent.com/YOUR_GITHUB_USER/YOUR_COMIC_REPO/main/latest-issue.json"
+            "https://raw.githubusercontent.com/xuuagner/foldcomic/main/latest-issue.json"
     }
 }

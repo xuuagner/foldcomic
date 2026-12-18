@@ -4,7 +4,7 @@ Lightweight native Android (Kotlin + Jetpack Compose) comic reader optimized for
 
 ## Implemented Features
 - **Adaptive Foldable Display:** Single-page cover & reading on the narrow Cover Screen; face-down cover spread (Back Cover left, Front Cover right) with 3D rolling flip animation into two-page spreads across the hinge on the unfolded Inner Screen.
-- **Mixed Media:** Supports **WebP/PNG/JPG**, animated **GIF**, and **MP4** (plays once automatically per page turn when Autoplay Video is enabled).
+- **Mixed Media & Physics:** Supports **WebP/PNG/JPG**, animated **GIF**, **MP4** (plays once automatically per page turn when Autoplay Video is enabled), and **Interactive Physics** Compose scenes (`gravity_orbit`, `pendulum_wave`, `particle_vortex`).
 - **Minimal UI:** Swipe-only reading canvas; single-tap reveals the menu icon (**Contents** + **Bookmark** pin), plus automatic resume to last page.
 - **Progressive Contents & End-of-Issue Menu:** Page 1 links to **Contents** while Pages 2–N stay locked until scrolled through once. **Credits**, **Restart**, and **Settings** (*Update Issue*, *Swipe Direction*, *Autoplay Video*) live inside the End-of-Issue Menu.
 - **Non-Destructive Issue Updates:** Checks `latest-issue.json` on launch; updates automatically if not mid-issue, or prompts without overwriting your active issue if mid-read.
