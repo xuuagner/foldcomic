@@ -14,3 +14,13 @@
 .cxx
 .kotlin
 local.properties
+
+# Android signing keys
+*.jks
+*.keystore
+key.properties
+
+# Environment files
+.env
+.env.*
+!.env.example
