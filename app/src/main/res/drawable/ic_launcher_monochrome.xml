@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Simplified single-color silhouette of the folded spread and diamond mark. -->
+    <path
+        android:fillColor="@android:color/white"
+        android:pathData="M52.85,38.35C44.7,37.55 35.5,34.85 25.1,32.55L25.1,72.85C35.5,71.15 44.7,69.55 52.85,68.85Z" />
+    <path
+        android:fillColor="@android:color/white"
+        android:pathData="M55.15,38.35C63.3,37.55 72.5,34.85 82.9,32.55L82.9,72.85C72.5,71.15 63.3,69.55 55.15,68.85Z" />
+    <path
+        android:fillColor="@android:color/white"
+        android:pathData="M54,72.7L57.35,76.05L54,79.4L50.65,76.05Z" />
+</vector>
