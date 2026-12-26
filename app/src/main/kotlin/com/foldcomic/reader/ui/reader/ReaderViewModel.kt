@@ -87,7 +87,7 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun onSlotSettled(slot: ReaderSlot) {
+    fun onSlotSettled(slot: ReaderSlot, focusedPage: Int) {
         val totalPages = _uiState.value.loadedIssue?.manifest?.pages?.size ?: return
         viewModelScope.launch {
             when (slot) {
@@ -95,10 +95,18 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
                     preferences.setOnCover()
                 }
                 is ReaderSlot.SinglePage -> {
-                    preferences.recordPagesViewed(listOf(slot.page.pageNumber), totalPages)
+                    preferences.recordPagesViewed(
+                        pages = listOf(slot.page.pageNumber),
+                        totalPages = totalPages,
+                        focusedPage = focusedPage,
+                    )
                 }
                 is ReaderSlot.TwoPageSpread -> {
-                    preferences.recordPagesViewed(slot.pageNumbers, totalPages)
+                    preferences.recordPagesViewed(
+                        pages = slot.pageNumbers,
+                        totalPages = totalPages,
+                        focusedPage = focusedPage,
+                    )
                 }
                 ReaderSlot.EndOfIssue -> {
                     preferences.markReachedEnd()

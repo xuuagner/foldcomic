@@ -3,9 +3,9 @@
 Lightweight native Android (Kotlin + Jetpack Compose) comic reader optimized for the **Samsung Galaxy Z Fold 7**.
 
 ## Implemented Features
-- **Adaptive Foldable Display:** Single-page cover & reading on the narrow Cover Screen; face-down cover spread (Back Cover left, Front Cover right) with 3D rolling flip animation into two-page spreads across the hinge on the unfolded Inner Screen.
-- **Mixed Media & Physics:** Supports **WebP/PNG/JPG**, animated **GIF**, **MP4** (plays once automatically per page turn when Autoplay Video is enabled), and **Interactive Physics** Compose scenes (`gravity_orbit`, `pendulum_wave`, `particle_vortex`).
-- **Minimal UI:** Swipe-only reading canvas; single-tap reveals the menu icon (**Contents** + **Bookmark** pin), plus automatic resume to last page.
+- **Adaptive Foldable Display:** Single-page cover and reading on the Z Fold 7 Cover Screen and S23 Ultra; face-down cover spread (Back Cover left, Front Cover right) with 3D rolling flip animation into two-page spreads. The unfolded hinge sits in the gutter between pages, captions stay off the inner hinge edge, and folding or unfolding keeps the exact current page.
+- **Mixed Media & Physics:** Supports **WebP/PNG/JPG**, animated **GIF**, **MP4** (plays once automatically per page turn when Autoplay Video is enabled), and **Interactive Physics** Compose scenes (`gravity_orbit`, `pendulum_wave`, `particle_vortex`). Every media type shares the same page frame. Video and GIF hold a first-frame still until motion is ready, play quietly only while that page is on screen, and pause when leaving the page or folding.
+- **Minimal UI:** Swipe page turns, including narrow left and right edge strips that stay reserved on interactive pages. A single tap hides or shows the reader controls (**Contents** + **Bookmark** pin). Interactive pages carry one small corner cue. Automatic resume returns to the last page.
 - **Progressive Contents & End-of-Issue Menu:** Page 1 links to **Contents** while Pages 2–N stay locked until scrolled through once. **Credits**, **Restart**, and **Settings** (*Update Issue*, *Swipe Direction*, *Autoplay Video*) live inside the End-of-Issue Menu.
 - **Non-Destructive Issue Updates:** Checks `latest-issue.json` on launch; updates automatically if not mid-issue, or prompts without overwriting your active issue if mid-read.
 

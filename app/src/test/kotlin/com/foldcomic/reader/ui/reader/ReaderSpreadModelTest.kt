@@ -91,11 +91,16 @@ class ReaderSpreadModelTest {
         val spreadSlotIndex = ReaderSpreadModel.slotIndexForLogicalPage(4, spreadSlots)
         assertEquals(2, spreadSlotIndex)
 
-        val logicalAfterUnfold = ReaderSpreadModel.logicalPageForSlot(spreadSlots[spreadSlotIndex])
-        assertEquals(3, logicalAfterUnfold)
+        val focusedAfterUnfold = ReaderSpreadModel.focusedPageAfterSettle(
+            slot = spreadSlots[spreadSlotIndex],
+            previousFocusedPage = 4,
+            swipeDirection = SwipeDirection.LTR,
+        )
+        assertEquals(4, focusedAfterUnfold)
 
-        val singleSlotAfterFold = ReaderSpreadModel.slotIndexForLogicalPage(logicalAfterUnfold, singleSlots)
-        assertEquals(3, singleSlotAfterFold)
+        val singleSlotAfterFold = ReaderSpreadModel.slotIndexForLogicalPage(focusedAfterUnfold, singleSlots)
+        assertEquals(4, singleSlotAfterFold)
+        assertEquals(4, (singleSlots[singleSlotAfterFold] as ReaderSlot.SinglePage).page.pageNumber)
     }
 
     @Test

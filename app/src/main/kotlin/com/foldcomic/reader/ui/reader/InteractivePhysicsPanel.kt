@@ -1,21 +1,15 @@
 package com.foldcomic.reader.ui.reader
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -38,16 +32,16 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.foldcomic.reader.ui.theme.BrassGold
 import com.foldcomic.reader.ui.theme.EditorialCrimson
-import com.foldcomic.reader.ui.theme.GalleryCharcoal
 import com.foldcomic.reader.ui.theme.HairlineBorder
-import com.foldcomic.reader.ui.theme.InkObsidian
 import com.foldcomic.reader.ui.theme.PaperCream
-import com.foldcomic.reader.ui.theme.PaperMuted
-import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
@@ -62,75 +56,78 @@ fun InteractivePhysicsPanel(
     isActive: Boolean,
     onTapMargin: () -> Unit,
     modifier: Modifier = Modifier,
+    innerStart: Dp = 0.dp,
+    innerEnd: Dp = 0.dp,
+    controlsVisible: Boolean = false,
 ) {
     var resetCounter by remember { mutableIntStateOf(0) }
+    val density = LocalDensity.current
+    val edgeWidthPx = with(density) { PageTurnStrips.EDGE_WIDTH_DP.dp.toPx() }
 
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(InkObsidian)
-            .pointerInput(onTapMargin) {
-                detectTapGestures(onTap = { onTapMargin() })
-            }
-            .padding(horizontal = 30.dp, vertical = 48.dp),
-        contentAlignment = Alignment.Center,
+    ComicPageFrame(
+        onTapPage = onTapMargin,
+        modifier = modifier,
+        innerStart = innerStart,
+        innerEnd = innerEnd,
     ) {
-        Surface(
-            modifier = Modifier.fillMaxSize(),
-            shape = RoundedCornerShape(16.dp),
-            color = Color(0xFF090B10),
-            border = BorderStroke(1.5.dp, BrassGold.copy(alpha = 0.65f)),
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color(0xFF090B10)),
         ) {
-            Column(modifier = Modifier.fillMaxSize()) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(GalleryCharcoal)
-                        .padding(horizontal = 14.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "INTERACTIVE PHYSICS",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = EditorialCrimson,
-                        )
-                        Text(
-                            text = title,
-                            style = MaterialTheme.typography.titleMedium,
-                            color = PaperCream,
-                        )
-                    }
-                    TextButton(onClick = { resetCounter++ }) {
-                        Text("Reset", color = BrassGold)
-                    }
-                }
-
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
-                ) {
-                    when (scene) {
-                        "pendulum_wave" -> PendulumWaveCanvas(isActive = isActive, resetKey = resetCounter)
-                        "particle_vortex" -> ParticleVortexCanvas(isActive = isActive, resetKey = resetCounter)
-                        else -> GravityOrbitCanvas(isActive = isActive, resetKey = resetCounter)
-                    }
-                }
-
-                Text(
-                    text = "Drag inside frame to interact • Swipe outer border to turn page",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = PaperMuted,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(GalleryCharcoal.copy(alpha = 0.9f))
-                        .padding(horizontal = 14.dp, vertical = 8.dp),
+            when (scene) {
+                "pendulum_wave" -> PendulumWaveCanvas(
+                    isActive = isActive,
+                    resetKey = resetCounter,
+                    edgeWidthPx = edgeWidthPx,
+                    onTap = onTapMargin,
                 )
+                "particle_vortex" -> ParticleVortexCanvas(
+                    isActive = isActive,
+                    resetKey = resetCounter,
+                    edgeWidthPx = edgeWidthPx,
+                    onTap = onTapMargin,
+                )
+                else -> GravityOrbitCanvas(
+                    isActive = isActive,
+                    resetKey = resetCounter,
+                    edgeWidthPx = edgeWidthPx,
+                    onTap = onTapMargin,
+                )
+            }
+
+            InteractiveCornerCue(
+                title = title,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(14.dp),
+            )
+
+            if (controlsVisible) {
+                TextButton(
+                    onClick = { resetCounter++ },
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(8.dp),
+                ) {
+                    Text("Reset", color = BrassGold, style = MaterialTheme.typography.labelMedium)
+                }
             }
         }
     }
+}
+
+@Composable
+private fun InteractiveCornerCue(
+    title: String,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .size(9.dp)
+            .semantics { contentDescription = title }
+            .background(PaperCream.copy(alpha = 0.42f), CircleShape),
+    )
 }
 
 private data class OrbitBody(
@@ -147,6 +144,8 @@ private data class OrbitBody(
 private fun GravityOrbitCanvas(
     isActive: Boolean,
     resetKey: Int,
+    edgeWidthPx: Float,
+    onTap: () -> Unit,
 ) {
     var canvasSize by remember { mutableStateOf(IntSize.Zero) }
     val bodies = remember { mutableStateListOf<OrbitBody>() }
@@ -215,9 +214,12 @@ private fun GravityOrbitCanvas(
         modifier = Modifier
             .fillMaxSize()
             .onSizeChanged { canvasSize = it }
-            .pointerInput(Unit) {
+            .pointerInput(edgeWidthPx, onTap) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
+                    if (PageTurnStrips.isInTurnStrip(down.position.x, size.width.toFloat(), edgeWidthPx)) {
+                        return@awaitEachGesture
+                    }
                     down.consume()
                     dragStart = down.position
                     dragCurrent = down.position
@@ -230,31 +232,21 @@ private fun GravityOrbitCanvas(
                             val end = dragCurrent ?: start
                             val pull = start - end
                             val speed = hypot(pull.x, pull.y)
-                            val vx: Float
-                            val vy: Float
                             if (speed < 12f) {
-                                // Quick tap spawns stable circular orbit
-                                val cx = size.width / 2f
-                                val cy = size.height / 2f
-                                val dx = start.x - cx
-                                val dy = start.y - cy
-                                val d = hypot(dx, dy).coerceAtLeast(40f)
-                                val orbitV = sqrt(7_500_000f / d)
-                                vx = -(dy / d) * orbitV
-                                vy = (dx / d) * orbitV
+                                onTap()
                             } else {
-                                vx = pull.x * 2.4f
-                                vy = pull.y * 2.4f
+                                val vx = pull.x * 2.4f
+                                val vy = pull.y * 2.4f
+                                if (bodies.size >= 18) bodies.removeAt(0)
+                                bodies += OrbitBody(
+                                    x = start.x,
+                                    y = start.y,
+                                    vx = vx,
+                                    vy = vy,
+                                    radius = Random.nextFloat() * 4f + 6f,
+                                    isAccentBlue = bodies.size % 2 == 0,
+                                )
                             }
-                            if (bodies.size >= 18) bodies.removeAt(0)
-                            bodies += OrbitBody(
-                                x = start.x,
-                                y = start.y,
-                                vx = vx,
-                                vy = vy,
-                                radius = Random.nextFloat() * 4f + 6f,
-                                isAccentBlue = bodies.size % 2 == 0,
-                            )
                             dragStart = null
                             dragCurrent = null
                             break
@@ -330,6 +322,8 @@ private fun GravityOrbitCanvas(
 private fun PendulumWaveCanvas(
     isActive: Boolean,
     resetKey: Int,
+    edgeWidthPx: Float,
+    onTap: () -> Unit,
 ) {
     val nodeCount = 16
     val yOffsets = remember(resetKey) { MutableList(nodeCount) { 0f } }
@@ -374,26 +368,33 @@ private fun PendulumWaveCanvas(
     Canvas(
         modifier = Modifier
             .fillMaxSize()
-            .pointerInput(Unit) {
+            .pointerInput(edgeWidthPx, onTap) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
+                    if (PageTurnStrips.isInTurnStrip(down.position.x, size.width.toFloat(), edgeWidthPx)) {
+                        return@awaitEachGesture
+                    }
                     down.consume()
+                    var dragged = false
                     fun pluck(pos: Offset) {
                         val idx = ((pos.x / size.width) * (nodeCount - 1)).toInt().coerceIn(0, nodeCount - 1)
                         val target = (pos.y - size.height / 2f).coerceIn(-size.height * 0.4f, size.height * 0.4f)
                         yOffsets[idx] = target
                         velocities[idx] = 0f
                     }
-                    pluck(down.position)
                     while (true) {
                         val event = awaitPointerEvent()
                         val change = event.changes.firstOrNull { it.id == down.id } ?: break
                         if (!change.pressed) {
                             change.consume()
+                            if (!dragged) onTap() else Unit
                             break
                         }
-                        change.consume()
-                        pluck(change.position)
+                        if (change.positionChange() != Offset.Zero) {
+                            dragged = true
+                            change.consume()
+                            pluck(change.position)
+                        }
                     }
                 }
             },
@@ -452,6 +453,8 @@ private data class FieldParticle(
 private fun ParticleVortexCanvas(
     isActive: Boolean,
     resetKey: Int,
+    edgeWidthPx: Float,
+    onTap: () -> Unit,
 ) {
     var canvasSize by remember { mutableStateOf(IntSize.Zero) }
     val particles = remember { mutableStateListOf<FieldParticle>() }
@@ -505,10 +508,14 @@ private fun ParticleVortexCanvas(
         modifier = Modifier
             .fillMaxSize()
             .onSizeChanged { canvasSize = it }
-            .pointerInput(Unit) {
+            .pointerInput(edgeWidthPx, onTap) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
+                    if (PageTurnStrips.isInTurnStrip(down.position.x, size.width.toFloat(), edgeWidthPx)) {
+                        return@awaitEachGesture
+                    }
                     down.consume()
+                    var dragged = false
                     attractor = down.position
                     while (true) {
                         val event = awaitPointerEvent()
@@ -516,10 +523,14 @@ private fun ParticleVortexCanvas(
                         if (!change.pressed) {
                             change.consume()
                             attractor = null
+                            if (!dragged) onTap()
                             break
                         }
-                        change.consume()
-                        attractor = change.position
+                        if (change.positionChange() != Offset.Zero) {
+                            dragged = true
+                            change.consume()
+                            attractor = change.position
+                        }
                     }
                 }
             },

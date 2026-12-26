@@ -5,9 +5,9 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -39,10 +39,12 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.foldcomic.reader.data.LoadedIssue
 import com.foldcomic.reader.model.PageMediaType
@@ -116,25 +118,44 @@ fun ReaderScreen(
     var tapBarVisible by remember { mutableStateOf(false) }
     var menuExpanded by remember { mutableStateOf(false) }
     var activeModal by remember { mutableStateOf(ActiveModal.NONE) }
+    var settledSpreadMode by remember { mutableStateOf(foldableState.isUnfoldedSpreadMode) }
+    val isFoldTransition = settledSpreadMode != foldableState.isUnfoldedSpreadMode
+    val pendingFoldAlign = remember { mutableStateOf(false) }
+
+    fun toggleReaderControls() {
+        tapBarVisible = !tapBarVisible
+        if (!tapBarVisible) menuExpanded = false
+    }
 
     // Keep exact logical page aligned when folding/unfolding Z Fold 7 or toggling swipe direction
     LaunchedEffect(slots) {
+        pendingFoldAlign.value = true
         val targetSlot = ReaderSpreadModel.slotIndexForLogicalPage(currentLogicalPage, slots)
         if (pagerState.currentPage != targetSlot) {
             pagerState.scrollToPage(targetSlot)
         }
+        settledSpreadMode = foldableState.isUnfoldedSpreadMode
+        pendingFoldAlign.value = false
     }
 
     // Track settled page for auto-resume, progressive Contents unlocking, and End-of-Issue unlock
-    LaunchedEffect(pagerState, slots) {
+    LaunchedEffect(pagerState, slots, prefs.swipeDirection) {
         snapshotFlow { pagerState.settledPage }
             .distinctUntilChanged()
             .collect { settledIndex ->
                 val slot = slots.getOrNull(settledIndex) ?: return@collect
-                currentLogicalPage = ReaderSpreadModel.logicalPageForSlot(slot)
+                if (pendingFoldAlign.value) {
+                    val expected = ReaderSpreadModel.slotIndexForLogicalPage(currentLogicalPage, slots)
+                    if (settledIndex != expected) return@collect
+                }
+                currentLogicalPage = ReaderSpreadModel.focusedPageAfterSettle(
+                    slot = slot,
+                    previousFocusedPage = currentLogicalPage,
+                    swipeDirection = prefs.swipeDirection,
+                )
                 tapBarVisible = false
                 menuExpanded = false
-                viewModel.onSlotSettled(slot)
+                viewModel.onSlotSettled(slot, currentLogicalPage)
             }
     }
 
@@ -171,7 +192,11 @@ fun ReaderScreen(
         ) { pageIndex ->
             val slot = slots[pageIndex]
             val pageOffset = (pagerState.currentPage - pageIndex) + pagerState.currentPageOffsetFraction
-            val isSettledActive = pagerState.settledPage == pageIndex && !pagerState.isScrollInProgress
+            val isSettledActive = MediaMotionPolicy.shouldRunMotion(
+                isPageSettledOnScreen = pagerState.settledPage == pageIndex,
+                isPagerScrolling = pagerState.isScrollInProgress,
+                isFoldTransition = isFoldTransition,
+            )
 
             val modifier = Modifier
                 .fillMaxSize()
@@ -193,10 +218,7 @@ fun ReaderScreen(
                             contentDescription = "Front Cover",
                             isActive = isSettledActive,
                             autoplayVideo = prefs.autoplayVideo,
-                            onTapPage = {
-                                tapBarVisible = !tapBarVisible
-                                if (!tapBarVisible) menuExpanded = false
-                            },
+                            onTapPage = { toggleReaderControls() },
                         )
                     }
 
@@ -206,10 +228,9 @@ fun ReaderScreen(
                             backCoverFile = slot.backCoverFile,
                             frontCoverFile = slot.frontCoverFile,
                             hingeWidthDp = foldableState.hingeWidthDp,
-                            onTapPage = {
-                                tapBarVisible = !tapBarVisible
-                                if (!tapBarVisible) menuExpanded = false
-                            },
+                            hingeBoundsPx = foldableState.hingeBoundsPx,
+                            isActive = isSettledActive,
+                            onTapPage = { toggleReaderControls() },
                         )
                     }
 
@@ -220,10 +241,8 @@ fun ReaderScreen(
                                     scene = slot.page.scene,
                                     title = slot.page.title,
                                     isActive = isSettledActive,
-                                    onTapMargin = {
-                                        tapBarVisible = !tapBarVisible
-                                        if (!tapBarVisible) menuExpanded = false
-                                    },
+                                    onTapMargin = { toggleReaderControls() },
+                                    controlsVisible = tapBarVisible,
                                 )
                             } else {
                                 MediaPageView(
@@ -232,19 +251,16 @@ fun ReaderScreen(
                                     contentDescription = slot.page.title,
                                     isActive = isSettledActive,
                                     autoplayVideo = prefs.autoplayVideo,
-                                    onTapPage = {
-                                        tapBarVisible = !tapBarVisible
-                                        if (!tapBarVisible) menuExpanded = false
-                                    },
+                                    onTapPage = { toggleReaderControls() },
                                 )
                             }
-                            if (slot.page.pageNumber == 1) {
+                            if (slot.page.pageNumber == 1 && tapBarVisible) {
                                 FirstPageContentsBadge(
                                     onClick = { activeModal = ActiveModal.CONTENTS },
                                     modifier = Modifier
                                         .align(Alignment.BottomStart)
                                         .safeDrawingPadding()
-                                        .padding(18.dp),
+                                        .padding(start = 40.dp, bottom = 18.dp),
                                 )
                             }
                         }
@@ -255,12 +271,11 @@ fun ReaderScreen(
                             loadedIssue = loadedIssue,
                             slot = slot,
                             hingeWidthDp = foldableState.hingeWidthDp,
+                            hingeBoundsPx = foldableState.hingeBoundsPx,
                             isActive = isSettledActive,
                             autoplayVideo = prefs.autoplayVideo,
-                            onTapPage = {
-                                tapBarVisible = !tapBarVisible
-                                if (!tapBarVisible) menuExpanded = false
-                            },
+                            controlsVisible = tapBarVisible,
+                            onTapPage = { toggleReaderControls() },
                             onOpenContents = { activeModal = ActiveModal.CONTENTS },
                         )
                     }
@@ -283,6 +298,19 @@ fun ReaderScreen(
                     }
                 }
             }
+        }
+
+        if (currentSlot !is ReaderSlot.EndOfIssue && activeModal == ActiveModal.NONE) {
+            PageTurnEdgeOverlay(
+                isRtl = prefs.swipeDirection == SwipeDirection.RTL,
+                onTurnBy = { delta ->
+                    val target = (pagerState.currentPage + delta).coerceIn(0, slots.lastIndex)
+                    if (target != pagerState.currentPage) {
+                        scope.launch { pagerState.animateScrollToPage(target) }
+                    }
+                },
+                onTap = { toggleReaderControls() },
+            )
         }
 
         // Tap-to-reveal menu icon (hidden during pure swipe reading and EndOfIssue screen)
@@ -416,40 +444,36 @@ private fun FaceDownCoverSpreadView(
     backCoverFile: String,
     frontCoverFile: String,
     hingeWidthDp: Dp,
+    hingeBoundsPx: HingeBoundsPx?,
+    isActive: Boolean,
     onTapPage: () -> Unit,
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxSize()
-            .pointerInput(onTapPage) { detectTapGestures(onTap = { onTapPage() }) },
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        // Back Cover on the LEFT panel
-        Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+    SpreadHingeRow(
+        hingeWidthDp = hingeWidthDp,
+        hingeBoundsPx = hingeBoundsPx,
+        left = {
             MediaPageView(
                 uri = loadedIssue.resolveMediaUri(backCoverFile),
                 mediaType = PageMediaType.WEBP,
                 contentDescription = "Back Cover",
-                isActive = true,
+                isActive = isActive,
                 autoplayVideo = false,
                 onTapPage = onTapPage,
+                innerEnd = FoldSpreadLayout.INNER_CAPTION_INSET_DP.dp,
             )
-        }
-
-        SpineHingeGutter(hingeWidthDp = hingeWidthDp)
-
-        // Front Cover on the RIGHT panel
-        Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+        },
+        right = {
             MediaPageView(
                 uri = loadedIssue.resolveMediaUri(frontCoverFile),
                 mediaType = PageMediaType.WEBP,
                 contentDescription = "Front Cover",
-                isActive = true,
+                isActive = isActive,
                 autoplayVideo = false,
                 onTapPage = onTapPage,
+                innerStart = FoldSpreadLayout.INNER_CAPTION_INSET_DP.dp,
             )
-        }
-    }
+        },
+    )
 }
 
 @Composable
@@ -457,86 +481,153 @@ private fun TwoPageSpreadView(
     loadedIssue: LoadedIssue,
     slot: ReaderSlot.TwoPageSpread,
     hingeWidthDp: Dp,
+    hingeBoundsPx: HingeBoundsPx?,
     isActive: Boolean,
     autoplayVideo: Boolean,
+    controlsVisible: Boolean,
     onTapPage: () -> Unit,
     onOpenContents: () -> Unit,
 ) {
-    Row(
-        modifier = Modifier.fillMaxSize(),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+    val innerInset = FoldSpreadLayout.INNER_CAPTION_INSET_DP.dp
+    SpreadHingeRow(
+        hingeWidthDp = hingeWidthDp,
+        hingeBoundsPx = hingeBoundsPx,
+        left = {
             val left = slot.leftPage
             if (left != null) {
-                if (left.type == PageMediaType.INTERACTIVE) {
-                    InteractivePhysicsPanel(
-                        scene = left.scene,
-                        title = left.title,
-                        isActive = isActive,
-                        onTapMargin = onTapPage,
-                    )
-                } else {
-                    MediaPageView(
-                        uri = loadedIssue.resolveMediaUri(left.file),
-                        mediaType = left.type,
-                        contentDescription = left.title,
-                        isActive = isActive,
-                        autoplayVideo = autoplayVideo,
-                        onTapPage = onTapPage,
-                    )
-                }
-                if (left.pageNumber == 1) {
+                SpreadPageContent(
+                    loadedIssue = loadedIssue,
+                    page = left,
+                    isActive = isActive,
+                    autoplayVideo = autoplayVideo,
+                    controlsVisible = controlsVisible,
+                    innerEnd = innerInset,
+                    onTapPage = onTapPage,
+                )
+                if (left.pageNumber == 1 && controlsVisible) {
                     FirstPageContentsBadge(
                         onClick = onOpenContents,
                         modifier = Modifier
                             .align(Alignment.BottomStart)
                             .safeDrawingPadding()
-                            .padding(16.dp),
+                            .padding(start = 40.dp, bottom = 16.dp),
                     )
                 }
             }
-        }
-
-        SpineHingeGutter(hingeWidthDp = hingeWidthDp)
-
-        Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+        },
+        right = {
             val right = slot.rightPage
             if (right != null) {
-                if (right.type == PageMediaType.INTERACTIVE) {
-                    InteractivePhysicsPanel(
-                        scene = right.scene,
-                        title = right.title,
-                        isActive = isActive,
-                        onTapMargin = onTapPage,
-                    )
-                } else {
-                    MediaPageView(
-                        uri = loadedIssue.resolveMediaUri(right.file),
-                        mediaType = right.type,
-                        contentDescription = right.title,
-                        isActive = isActive,
-                        autoplayVideo = autoplayVideo,
-                        onTapPage = onTapPage,
-                    )
-                }
-                if (right.pageNumber == 1) {
+                SpreadPageContent(
+                    loadedIssue = loadedIssue,
+                    page = right,
+                    isActive = isActive,
+                    autoplayVideo = autoplayVideo,
+                    controlsVisible = controlsVisible,
+                    innerStart = innerInset,
+                    onTapPage = onTapPage,
+                )
+                if (right.pageNumber == 1 && controlsVisible) {
                     FirstPageContentsBadge(
                         onClick = onOpenContents,
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
                             .safeDrawingPadding()
-                            .padding(16.dp),
+                            .padding(end = 40.dp, bottom = 16.dp),
                     )
                 }
+            }
+        },
+    )
+}
+
+@Composable
+private fun SpreadPageContent(
+    loadedIssue: LoadedIssue,
+    page: com.foldcomic.reader.model.ComicPage,
+    isActive: Boolean,
+    autoplayVideo: Boolean,
+    controlsVisible: Boolean,
+    onTapPage: () -> Unit,
+    innerStart: Dp = 0.dp,
+    innerEnd: Dp = 0.dp,
+) {
+    if (page.type == PageMediaType.INTERACTIVE) {
+        InteractivePhysicsPanel(
+            scene = page.scene,
+            title = page.title,
+            isActive = isActive,
+            onTapMargin = onTapPage,
+            innerStart = innerStart,
+            innerEnd = innerEnd,
+            controlsVisible = controlsVisible,
+        )
+    } else {
+        MediaPageView(
+            uri = loadedIssue.resolveMediaUri(page.file),
+            mediaType = page.type,
+            contentDescription = page.title,
+            isActive = isActive,
+            autoplayVideo = autoplayVideo,
+            onTapPage = onTapPage,
+            innerStart = innerStart,
+            innerEnd = innerEnd,
+        )
+    }
+}
+
+@Composable
+private fun SpreadHingeRow(
+    hingeWidthDp: Dp,
+    hingeBoundsPx: HingeBoundsPx?,
+    left: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit,
+    right: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit,
+) {
+    val density = LocalDensity.current
+    var containerWindowLeftPx by remember { mutableIntStateOf(0) }
+
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .onGloballyPositioned { coordinates ->
+                containerWindowLeftPx = coordinates.boundsInWindow().left.roundToInt()
+            },
+    ) {
+        val fallbackHingePx = with(density) {
+            (if (hingeWidthDp > 0.dp) hingeWidthDp else FoldSpreadLayout.FALLBACK_HINGE_DP.dp).roundToPx()
+        }
+        val panes = FoldSpreadLayout.computePanes(
+            totalWidthPx = constraints.maxWidth,
+            containerWindowLeftPx = containerWindowLeftPx,
+            hingeLeftWindowPx = hingeBoundsPx?.left,
+            hingeRightWindowPx = hingeBoundsPx?.right,
+            fallbackHingePx = fallbackHingePx,
+        )
+        Row(
+            modifier = Modifier.fillMaxSize(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(with(density) { panes.leftWidthPx.toDp() })
+                    .fillMaxHeight(),
+            ) {
+                left()
+            }
+            SpineHingeGutter(width = with(density) { panes.hingeWidthPx.toDp() })
+            Box(
+                modifier = Modifier
+                    .width(with(density) { panes.rightWidthPx.toDp() })
+                    .fillMaxHeight(),
+            ) {
+                right()
             }
         }
     }
 }
 
 @Composable
-private fun SpineHingeGutter(hingeWidthDp: Dp) {
-    val width = if (hingeWidthDp > 0.dp) hingeWidthDp else 12.dp
+private fun SpineHingeGutter(width: Dp) {
     Spacer(
         modifier = Modifier
             .width(width)

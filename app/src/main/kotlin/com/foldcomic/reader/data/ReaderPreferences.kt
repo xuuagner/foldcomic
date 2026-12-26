@@ -89,7 +89,11 @@ class ReaderPreferences(private val context: Context) {
         }
     }
 
-    suspend fun recordPagesViewed(pages: Collection<Int>, totalPages: Int) {
+    suspend fun recordPagesViewed(
+        pages: Collection<Int>,
+        totalPages: Int,
+        focusedPage: Int? = null,
+    ) {
         if (pages.isEmpty()) return
         context.readerDataStore.edit { prefs ->
             val currentUnlocked = prefs[Keys.UNLOCKED_PAGES]
@@ -101,7 +105,7 @@ class ReaderPreferences(private val context: Context) {
             currentUnlocked.addAll(validPages)
             prefs[Keys.UNLOCKED_PAGES] = currentUnlocked.map { it.toString() }.toSet()
 
-            val primary = validPages.minOrNull() ?: 0
+            val primary = focusedPage?.takeIf { it in validPages } ?: validPages.minOrNull() ?: 0
             prefs[Keys.LAST_READ_PAGE] = primary
             if (validPages.any { it >= totalPages }) {
                 prefs[Keys.HAS_REACHED_END_ONCE] = true
