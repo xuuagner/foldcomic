@@ -1,40 +1,61 @@
 # FoldComic
 
-Lightweight native Android (Kotlin + Jetpack Compose) comic reader optimized for the **Samsung Galaxy Z Fold 7**.
+FoldComic is a lightweight native Android comic reader built with Kotlin and Jetpack Compose for the **Samsung Galaxy Z Fold series** and other Android devices.
 
-## Implemented Features
-- **Adaptive Foldable Display:** Single-page cover and reading on the Z Fold 7 Cover Screen and S23 Ultra; face-down cover spread (Back Cover left, Front Cover right) with 3D rolling flip animation into two-page spreads. The unfolded hinge sits in the gutter between pages, captions stay off the inner hinge edge, and folding or unfolding keeps the exact current page.
-- **Mixed Media & Physics:** Supports **WebP/PNG/JPG**, animated **GIF**, **MP4** (plays once automatically per page turn when Autoplay Video is enabled), and **Interactive Physics** Compose scenes (`gravity_orbit`, `pendulum_wave`, `particle_vortex`). Every media type shares the same page frame. Video and GIF hold a first-frame still until motion is ready, play quietly only while that page is on screen, and pause when leaving the page or folding.
-- **Minimal UI:** Swipe page turns, including narrow left and right edge strips that stay reserved on interactive pages. A single tap hides or shows the reader controls (**Contents** + **Bookmark** pin). Interactive pages carry one small corner cue. Automatic resume returns to the last page.
-- **Progressive Contents & End-of-Issue Menu:** Page 1 links to **Contents** while Pages 2–N stay locked until scrolled through once. **Credits**, **Restart**, and **Settings** (*Update Issue*, *Swipe Direction*, *Autoplay Video*) live inside the End-of-Issue Menu.
-- **Non-Destructive Issue Updates:** Checks `latest-issue.json` on launch; updates automatically if not mid-issue, or prompts without overwriting your active issue if mid-read.
+On a folded cover screen the reader shows a single page. Unfolded, it opens a face-down cover spread and two-page spreads across the hinge. Issues can mix WebP/PNG/JPG art, animated GIFs, MP4 motion panels, and interactive physics scenes. A tap reveals Contents and Bookmark; progress resumes automatically.
 
-## Quick Commands (Windows PowerShell)
+## Install the latest release
+
+1. Open [GitHub Releases](https://github.com/xuuagner/foldcomic/releases).
+2. Download the signed APK named `FoldComic-v*.apk` from the latest release.
+3. On your Android device, allow installs from that source if prompted, then open the APK to install **FoldComic**.
+
+The matching `FoldComic-v*.aab` file is the Google Play upload bundle.
+
+## Personal testing vs public release
+
+| Branch / tag | Purpose | Install name |
+| --- | --- | --- |
+| `dev` | Personal testing builds | **FoldComic Dev** (`com.foldcomic.reader.debug`) |
+| `main` + `v*` tag | Public release | **FoldComic** (`com.foldcomic.reader`) |
+
+Work on `dev` and install the debug APK for day-to-day testing on a Galaxy Z Fold 7. **FoldComic Dev** and **FoldComic** can stay installed side by side. Merge to `main` when a build is ready for the public, then push a version tag such as `v1.0.0` to publish a signed GitHub Release.
+
+GitHub Actions builds the debug APK on pushes and pull requests to `dev` and `main`. Tagging `v*` (or running the Android Release workflow) produces the signed APK and AAB.
+
+## Signed release secrets
+
+Create a release keystore once:
+
+```bash
+keytool -genkeypair -v -keystore foldcomic-release.jks -alias foldcomic -keyalg RSA -keysize 2048 -validity 10000
+```
+
+Keep `foldcomic-release.jks` private. Encode it for GitHub with `base64 -w 0 foldcomic-release.jks`, then add these repository secrets:
+
+- `ANDROID_KEYSTORE_BASE64`
+- `ANDROID_KEYSTORE_PASSWORD`
+- `ANDROID_KEY_ALIAS`
+- `ANDROID_KEY_PASSWORD`
+
+The release workflow fails with a clear error if any of those secrets are missing. Local `assembleRelease` and `bundleRelease` still succeed unsigned when the matching environment variables are unset.
+
+## Local commands (Windows PowerShell)
 
 ```powershell
 $env:JAVA_HOME = "$env:USERPROFILE\.jdks\jdk-17.0.21.1+2"
 $env:ANDROID_HOME = "$env:LOCALAPPDATA\Android\Sdk"
 
-# Run unit tests + build debug APK
+# Personal testing: unit tests + FoldComic Dev debug APK
 .\gradlew.bat testDebugUnitTest assembleDebug --no-daemon
 
-# Install onto connected Galaxy Z Fold 7
+# Install FoldComic Dev onto a connected Galaxy Z Fold 7
 & "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" install -r "app\build\outputs\apk\debug\app-debug.apk"
 
-# Build Play-ready release AAB (R8 minified)
-.\gradlew.bat bundleRelease --no-daemon
+# Unsigned local release APK / Play AAB (R8 minified)
+.\gradlew.bat assembleRelease bundleRelease --no-daemon
 ```
 
-## GitHub Issue Hosting (`latest-issue.json`)
-Set `DEFAULT_REMOTE_INDEX_URL` in `app/src/main/kotlin/com/foldcomic/reader/data/IssueRepository.kt` to your raw GitHub `latest-issue.json` URL:
+## License
 
-```json
-{
-  "version": 2,
-  "issueId": "issue-02",
-  "issueNumber": 2,
-  "title": "Issue #2 Title",
-  "summary": "Optional release note",
-  "bundleZipUrl": "https://github.com/<user>/<repo>/releases/download/issue-02/issue-02.zip"
-}
-```
+Copyright (c) 2026 Keith Wagner. All rights reserved. See [LICENSE](LICENSE).
