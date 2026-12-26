@@ -18,9 +18,20 @@ import androidx.window.layout.FoldingFeature
 import androidx.window.layout.WindowInfoTracker
 import androidx.window.layout.WindowLayoutInfo
 
+data class HingeBoundsPx(
+    val left: Int,
+    val top: Int,
+    val right: Int,
+    val bottom: Int,
+) {
+    val width: Int get() = (right - left).coerceAtLeast(0)
+}
+
 data class FoldableDisplayState(
     val isUnfoldedSpreadMode: Boolean,
     val hingeWidthDp: Dp,
+    val hingeBoundsPx: HingeBoundsPx? = null,
+    val isHalfOpened: Boolean = false,
 )
 
 @Composable
@@ -46,20 +57,33 @@ fun rememberFoldableDisplayState(): FoldableDisplayState {
 
     val screenWidthDp = configuration.screenWidthDp
     // Galaxy Z Fold 7 cover screen is ~344-412dp wide; inner screen is ~700-840dp wide.
+    // S23 Ultra stays in the same single-page cover-width band.
     val isExpandedWidth = screenWidthDp >= 580
     val isBookOrFlatUnfolded = verticalFold != null || isExpandedWidth
 
-    val hingeWidthDp = if (verticalFold != null && verticalFold.bounds.width() > 0) {
-        with(density) { verticalFold.bounds.width().toDp() }.coerceIn(8.dp, 36.dp)
-    } else if (isBookOrFlatUnfolded) {
-        14.dp
-    } else {
-        0.dp
+    val hingeBoundsPx = verticalFold?.bounds?.let { bounds ->
+        HingeBoundsPx(
+            left = bounds.left,
+            top = bounds.top,
+            right = bounds.right,
+            bottom = bounds.bottom,
+        )
+    }
+
+    val hingeWidthDp = when {
+        hingeBoundsPx != null && hingeBoundsPx.width > 0 -> {
+            with(density) { hingeBoundsPx.width.toDp() }
+                .coerceIn(FoldSpreadLayout.MIN_HINGE_DP.dp, FoldSpreadLayout.MAX_HINGE_DP.dp)
+        }
+        isBookOrFlatUnfolded -> FoldSpreadLayout.FALLBACK_HINGE_DP.dp
+        else -> 0.dp
     }
 
     return FoldableDisplayState(
         isUnfoldedSpreadMode = isBookOrFlatUnfolded,
         hingeWidthDp = hingeWidthDp,
+        hingeBoundsPx = hingeBoundsPx,
+        isHalfOpened = verticalFold?.state == FoldingFeature.State.HALF_OPENED,
     )
 }
 

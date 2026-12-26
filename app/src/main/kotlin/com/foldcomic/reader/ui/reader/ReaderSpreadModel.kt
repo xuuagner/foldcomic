@@ -99,4 +99,20 @@ object ReaderSpreadModel {
             ReaderSlot.EndOfIssue -> Int.MAX_VALUE
         }
     }
+
+    /**
+     * Keeps the exact page the reader was on when folding or unfolding.
+     * If [previousFocusedPage] still belongs to [slot], it is preserved;
+     * otherwise the first page of the slot in reading order is used.
+     */
+    fun focusedPageAfterSettle(
+        slot: ReaderSlot,
+        previousFocusedPage: Int,
+        swipeDirection: SwipeDirection,
+    ): Int {
+        if (slot.containsLogicalPage(previousFocusedPage)) {
+            return previousFocusedPage
+        }
+        return slot.readingOrderPrimaryPage(swipeDirection)
+    }
 }
