@@ -32,7 +32,12 @@ data class ComicPage(
     val type: PageMediaType,
     val file: String = "",
     val scene: String = "",
-)
+    val caption: String = "",
+    val note: String = "",
+) {
+    val hasCaptionBlock: Boolean
+        get() = caption.isNotBlank() || note.isNotBlank()
+}
 
 @Serializable
 data class IssueManifest(
