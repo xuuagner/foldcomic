@@ -56,3 +56,26 @@ data class RemoteIssueIndex(
     val summary: String = "",
     val bundleZipUrl: String,
 )
+
+@Serializable
+data class CatalogIssue(
+    val issueId: String,
+    val issueNumber: Int,
+    val title: String,
+    val summary: String = "",
+    val coverImageUrl: String = "",
+    val bundleZipUrl: String = "",
+    val bundled: Boolean = false,
+)
+
+@Serializable
+data class IssuesCatalog(
+    val issues: List<CatalogIssue> = emptyList(),
+) {
+    fun sortedByIssueNumber(): List<CatalogIssue> = issues.sortedBy { it.issueNumber }
+
+    fun findById(issueId: String): CatalogIssue? = issues.firstOrNull { it.issueId == issueId }
+
+    fun newest(limit: Int): List<CatalogIssue> =
+        issues.sortedByDescending { it.issueNumber }.take(limit.coerceAtLeast(0))
+}

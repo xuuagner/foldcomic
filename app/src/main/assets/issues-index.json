@@ -1,0 +1,40 @@
+{
+  "issues": [
+    {
+      "issueId": "issue-01",
+      "issueNumber": 1,
+      "title": "THE FOLDING HORIZON",
+      "summary": "6 pages: the bundled prototype issue with stills, a GIF pulse, and a horizon motion panel.",
+      "coverImageUrl": "https://raw.githubusercontent.com/xuuagner/foldcomic/main/issues/covers/issue-01.webp",
+      "bundleZipUrl": "",
+      "bundled": true
+    },
+    {
+      "issueId": "issue-02",
+      "issueNumber": 2,
+      "title": "IMPERIUM & GRAVITY",
+      "summary": "10 pages: marble studies, aerosol graphics, a GIF pulse, a motion panel, and interactive physics.",
+      "coverImageUrl": "https://raw.githubusercontent.com/xuuagner/foldcomic/main/issues/covers/issue-02.webp",
+      "bundleZipUrl": "https://raw.githubusercontent.com/xuuagner/foldcomic/main/issues/issue-02.zip",
+      "bundled": false
+    },
+    {
+      "issueId": "issue-03",
+      "issueNumber": 3,
+      "title": "THE GLASS MERIDIAN",
+      "summary": "8 pages: surreal minimalist art with sparse poetic captions, a portrait motion panel, and an interactive particle vortex.",
+      "coverImageUrl": "https://raw.githubusercontent.com/xuuagner/foldcomic/main/issues/covers/issue-03.webp",
+      "bundleZipUrl": "https://raw.githubusercontent.com/xuuagner/foldcomic/main/issues/issue-03.zip",
+      "bundled": false
+    },
+    {
+      "issueId": "issue-04",
+      "issueNumber": 4,
+      "title": "DIOGENES",
+      "summary": "13 pages: a painted life of Diogenes of Sinope, with motion panels for the lantern, the sunlight, and the night watch.",
+      "coverImageUrl": "https://raw.githubusercontent.com/xuuagner/foldcomic/main/issues/covers/issue-04.webp",
+      "bundleZipUrl": "https://raw.githubusercontent.com/xuuagner/foldcomic/main/issues/issue-04.zip",
+      "bundled": false
+    }
+  ]
+}
