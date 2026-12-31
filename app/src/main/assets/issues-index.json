@@ -35,6 +35,15 @@
       "coverImageUrl": "https://raw.githubusercontent.com/xuuagner/foldcomic/main/issues/covers/issue-04.webp",
       "bundleZipUrl": "https://raw.githubusercontent.com/xuuagner/foldcomic/main/issues/issue-04.zip",
       "bundled": false
+    },
+    {
+      "issueId": "issue-05",
+      "issueNumber": 5,
+      "title": "PLATO AND SOCRATES",
+      "summary": "Athens puts Socrates to death for asking uncomfortable questions, and his student Plato spends the rest of his life asking who, then, is fit to rule.",
+      "coverImageUrl": "https://raw.githubusercontent.com/xuuagner/foldcomic/main/issues/covers/issue-05.webp",
+      "bundleZipUrl": "https://raw.githubusercontent.com/xuuagner/foldcomic/main/issues/issue-05.zip",
+      "bundled": false
     }
   ]
 }

@@ -68,4 +68,24 @@ class IssueStoragePolicyTest {
         )
         assertEquals(listOf("issue-03", "issue-02"), missing.map { it.issueId })
     }
+
+    @Test
+    fun fiveIssueCatalog_keepsIssuesThreeThroughFiveAndPrefetchesTheMissingOnes() {
+        assertEquals(
+            setOf("issue-03", "issue-04", "issue-05"),
+            IssueStoragePolicy.newestOfflineIssueIds(catalog),
+        )
+        val missing = IssueStoragePolicy.missingNewestPacks(
+            localPackIds = setOf("issue-04"),
+            catalog = catalog,
+        )
+        assertEquals(listOf("issue-05", "issue-03"), missing.map { it.issueId })
+
+        val evicted = IssueStoragePolicy.packsToEvict(
+            localPackIds = setOf("issue-02", "issue-03", "issue-04", "issue-05"),
+            catalog = catalog,
+            openIssueId = "issue-05",
+        )
+        assertEquals(setOf("issue-02"), evicted)
+    }
 }

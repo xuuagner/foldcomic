@@ -36,4 +36,20 @@ class IssueBadgePolicyTest {
         )
         assertEquals(listOf("issue-04", "issue-01", "issue-02", "issue-03"), ordered)
     }
+
+    @Test
+    fun fiveIssueLibrary_marksUnopenedIssueFiveAsNewAndPinsItWhenCurrent() {
+        val opened = setOf("issue-01", "issue-04")
+        assertTrue(IssueBadgePolicy.showNewBadge("issue-05", opened))
+        assertFalse(IssueBadgePolicy.showNewBadge("issue-04", opened))
+
+        val ordered = IssueBadgePolicy.pinnedLibraryOrder(
+            issueIdsInCatalogOrder = listOf("issue-01", "issue-02", "issue-03", "issue-04", "issue-05"),
+            currentIssueId = "issue-05",
+        )
+        assertEquals(
+            listOf("issue-05", "issue-01", "issue-02", "issue-03", "issue-04"),
+            ordered,
+        )
+    }
 }
