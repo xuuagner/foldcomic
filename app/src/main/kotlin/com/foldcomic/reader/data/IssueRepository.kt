@@ -64,6 +64,8 @@ class IssueRepository(
     private val legacyCurrentDir: File
         get() = File(issuesRoot, "current")
 
+    private val downloadCoordinator = IssuePackDownloadCoordinator()
+
     suspend fun migrateLegacyStorage() = withContext(Dispatchers.IO) {
         packsRoot.mkdirs()
         val legacyManifest = File(legacyCurrentDir, "issue.json")
@@ -79,8 +81,7 @@ class IssueRepository(
             }
         }
         File(issuesRoot, "previous").deleteRecursively()
-        File(issuesRoot, "staging").deleteRecursively()
-        File(issuesRoot, "staging.zip").delete()
+        clearStagingFiles()
     }
 
     suspend fun loadBundledIssue(): LoadedIssue = withContext(Dispatchers.IO) {
@@ -151,44 +152,66 @@ class IssueRepository(
         downloadAndInstallPack(
             issueId = remoteIndex.issueId,
             bundleZipUrl = remoteIndex.bundleZipUrl,
+            reuseExisting = true,
         )
 
-    suspend fun downloadAndInstallPack(issueId: String, bundleZipUrl: String): Result<LoadedIssue> =
-        withContext(Dispatchers.IO) {
-            runCatching {
+    suspend fun downloadAndInstallPack(
+        issueId: String,
+        bundleZipUrl: String,
+        reuseExisting: Boolean = true,
+    ): Result<LoadedIssue> = withContext(Dispatchers.IO) {
+        runCatching {
+            val lockedId = issueId.ifBlank { "unknown-issue" }
+            downloadCoordinator.withIssueLock(lockedId) {
+                if (reuseExisting && issueId.isNotBlank()) {
+                    loadInstalledPack(issueId)?.let { return@withIssueLock it }
+                }
                 require(bundleZipUrl.isNotBlank()) { "Issue $issueId has no download URL" }
                 issuesRoot.mkdirs()
                 packsRoot.mkdirs()
-                val stagingZip = File(issuesRoot, "staging.zip")
-                val stagingDir = File(issuesRoot, "staging")
+                val stagingZip = File(issuesRoot, IssuePackDownloadCoordinator.stagingZipName(lockedId))
+                val stagingDir = File(issuesRoot, IssuePackDownloadCoordinator.stagingDirName(lockedId))
                 if (stagingDir.exists()) stagingDir.deleteRecursively()
                 stagingDir.mkdirs()
+                if (stagingZip.exists()) stagingZip.delete()
 
-                downloadFile(bundleZipUrl, stagingZip)
-                unzipSafely(stagingZip, stagingDir)
-                stagingZip.delete()
+                try {
+                    downloadFile(bundleZipUrl, stagingZip)
+                    unzipSafely(stagingZip, stagingDir)
 
-                val manifest = validatePack(stagingDir)
-                require(manifest.issueId == issueId || issueId.isBlank()) {
-                    "Downloaded pack id ${manifest.issueId} did not match $issueId"
+                    val manifest = validatePack(stagingDir)
+                    require(manifest.issueId == issueId || issueId.isBlank()) {
+                        "Downloaded pack id ${manifest.issueId} did not match $issueId"
+                    }
+
+                    val dest = packDir(manifest.issueId)
+                    if (dest.exists()) dest.deleteRecursively()
+                    if (!stagingDir.renameTo(dest)) {
+                        stagingDir.copyRecursively(dest, overwrite = true)
+                    }
+                    LoadedIssue(manifest = manifest, baseDir = dest)
+                } finally {
+                    stagingZip.delete()
+                    if (stagingDir.exists()) stagingDir.deleteRecursively()
                 }
-
-                val dest = packDir(manifest.issueId)
-                if (dest.exists()) dest.deleteRecursively()
-                if (!stagingDir.renameTo(dest)) {
-                    stagingDir.copyRecursively(dest, overwrite = true)
-                    stagingDir.deleteRecursively()
-                }
-                LoadedIssue(manifest = manifest, baseDir = dest)
             }
         }
+    }
 
-    suspend fun ensureNewestPacksOffline(catalog: IssuesCatalog, openIssueId: String?) =
+    suspend fun ensureNewestPacksOffline(catalog: IssuesCatalog, openIssueId: String?): Result<Unit> =
         withContext(Dispatchers.IO) {
-            IssueStoragePolicy.missingNewestPacks(localPackIds(), catalog).forEach { issue ->
-                downloadAndInstallPack(issue.issueId, issue.bundleZipUrl)
+            runCatching {
+                var firstError: Throwable? = null
+                IssueStoragePolicy.missingNewestPacks(localPackIds(), catalog).forEach { issue ->
+                    downloadAndInstallPack(issue.issueId, issue.bundleZipUrl)
+                        .onFailure { error ->
+                            if (firstError == null) firstError = error
+                        }
+                }
+                evictSurplusPacks(catalog, openIssueId)
+                firstError?.let { throw it }
+                Unit
             }
-            evictSurplusPacks(catalog, openIssueId)
         }
 
     suspend fun evictSurplusPacks(catalog: IssuesCatalog, openIssueId: String?) =
@@ -257,6 +280,31 @@ class IssueRepository(
 
     private fun packDir(issueId: String): File = File(packsRoot, issueId)
 
+    private fun loadInstalledPack(issueId: String): LoadedIssue? {
+        if (issueId == IssueStoragePolicy.BUNDLED_ISSUE_ID) {
+            return LoadedIssue(manifest = readBundledManifest(), baseDir = null)
+        }
+        val dir = packDir(issueId)
+        val manifestFile = File(dir, "issue.json")
+        if (!manifestFile.exists()) return null
+        return runCatching {
+            val manifest = json.decodeFromString<IssueManifest>(manifestFile.readText())
+            LoadedIssue(manifest = manifest, baseDir = dir)
+        }.getOrNull()
+    }
+
+    private fun clearStagingFiles() {
+        File(issuesRoot, "staging").deleteRecursively()
+        File(issuesRoot, "staging.zip").delete()
+        issuesRoot.listFiles()
+            ?.filter { file ->
+                file.name.startsWith("staging-")
+            }
+            ?.forEach { file ->
+                if (file.isDirectory) file.deleteRecursively() else file.delete()
+            }
+    }
+
     private fun validatePack(dir: File): IssueManifest {
         val manifestFile = File(dir, "issue.json")
         require(manifestFile.exists()) { "Downloaded issue pack is missing issue.json" }
@@ -301,8 +349,8 @@ class IssueRepository(
 
     private fun downloadFile(urlString: String, target: File) {
         val conn = (URL(urlString).openConnection() as HttpURLConnection).apply {
-            connectTimeout = 8_000
-            readTimeout = 30_000
+            connectTimeout = PACK_CONNECT_TIMEOUT_MS
+            readTimeout = PACK_READ_TIMEOUT_MS
             instanceFollowRedirects = true
         }
         try {
@@ -346,5 +394,7 @@ class IssueRepository(
             "https://raw.githubusercontent.com/xuuagner/foldcomic/main/latest-issue.json"
         const val DEFAULT_REMOTE_CATALOG_URL =
             "https://raw.githubusercontent.com/xuuagner/foldcomic/main/issues-index.json"
+        const val PACK_CONNECT_TIMEOUT_MS = 20_000
+        const val PACK_READ_TIMEOUT_MS = 120_000
     }
 }
