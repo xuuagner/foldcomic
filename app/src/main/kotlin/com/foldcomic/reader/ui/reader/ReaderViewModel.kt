@@ -79,10 +79,13 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
             )
         }
 
-        runCatching {
-            repository.ensureNewestPacksOffline(catalog, activeIssue.manifest.issueId)
-            refreshLibrary()
-        }
+        repository.ensureNewestPacksOffline(catalog, activeIssue.manifest.issueId)
+            .onFailure { error ->
+                _uiState.update {
+                    it.copy(statusBanner = "Issue download failed: ${error.message ?: "unknown error"}")
+                }
+            }
+        refreshLibrary()
 
         // Compare against the newest installed issue so opening a back issue
         // does not look like the app is missing the latest release.
@@ -212,9 +215,12 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
             val loaded = _uiState.value.loadedIssue
             _uiState.update { it.copy(catalog = catalog) }
             publishLibrary(catalog, loaded, prefs, _uiState.value.downloadingIssueId)
-            runCatching {
-                repository.ensureNewestPacksOffline(catalog, loaded?.manifest?.issueId)
-            }
+            repository.ensureNewestPacksOffline(catalog, loaded?.manifest?.issueId)
+                .onFailure { error ->
+                    _uiState.update {
+                        it.copy(statusBanner = "Issue download failed: ${error.message ?: "unknown error"}")
+                    }
+                }
             publishLibrary(
                 catalog = catalog,
                 loaded = _uiState.value.loadedIssue,
@@ -292,6 +298,11 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
                 preferences.applyNewIssueVersion(newLoaded.manifest.version, newLoaded.manifest.issueId)
                 val catalog = repository.loadCatalog()
                 repository.ensureNewestPacksOffline(catalog, newLoaded.manifest.issueId)
+                    .onFailure { error ->
+                        _uiState.update {
+                            it.copy(statusBanner = "Issue download failed: ${error.message ?: "unknown error"}")
+                        }
+                    }
                 val prefs = preferences.state.first()
                 _uiState.update {
                     it.copy(
