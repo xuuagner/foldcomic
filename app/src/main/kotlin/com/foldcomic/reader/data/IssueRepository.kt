@@ -152,7 +152,7 @@ class IssueRepository(
         downloadAndInstallPack(
             issueId = remoteIndex.issueId,
             bundleZipUrl = remoteIndex.bundleZipUrl,
-            reuseExisting = true,
+            reuseExisting = false,
         )
 
     suspend fun downloadAndInstallPack(

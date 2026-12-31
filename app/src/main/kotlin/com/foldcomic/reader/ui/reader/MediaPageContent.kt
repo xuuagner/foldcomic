@@ -103,10 +103,23 @@ fun MediaPageView(
     modifier: Modifier = Modifier,
     innerStart: Dp = 0.dp,
     innerEnd: Dp = 0.dp,
+    caption: String = "",
+    note: String = "",
 ) {
-    ComicPageFrame(
+    val page = com.foldcomic.reader.model.ComicPage(
+        pageNumber = 0,
+        title = contentDescription,
+        type = mediaType,
+        caption = caption,
+        note = note,
+    )
+    CaptionedPageLayout(
+        page = page,
         onTapPage = onTapPage,
         modifier = modifier,
+    ) {
+    ComicPageFrame(
+        onTapPage = onTapPage,
         innerStart = innerStart,
         innerEnd = innerEnd,
     ) {
@@ -127,6 +140,7 @@ fun MediaPageView(
                 contentDescription = contentDescription,
             )
         }
+    }
     }
 }
 

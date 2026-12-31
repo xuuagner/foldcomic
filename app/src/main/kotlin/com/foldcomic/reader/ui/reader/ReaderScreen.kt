@@ -253,13 +253,18 @@ fun ReaderScreen(
                     is ReaderSlot.SinglePage -> {
                         Box(modifier = Modifier.fillMaxSize()) {
                             if (slot.page.type == PageMediaType.INTERACTIVE) {
-                                InteractivePhysicsPanel(
-                                    scene = slot.page.scene,
-                                    title = slot.page.title,
-                                    isActive = isSettledActive,
-                                    onTapMargin = { toggleReaderControls() },
-                                    controlsVisible = tapBarVisible,
-                                )
+                                CaptionedPageLayout(
+                                    page = slot.page,
+                                    onTapPage = { toggleReaderControls() },
+                                ) {
+                                    InteractivePhysicsPanel(
+                                        scene = slot.page.scene,
+                                        title = slot.page.title,
+                                        isActive = isSettledActive,
+                                        onTapMargin = { toggleReaderControls() },
+                                        controlsVisible = tapBarVisible,
+                                    )
+                                }
                             } else {
                                 MediaPageView(
                                     uri = loadedIssue.resolveMediaUri(slot.page.file),
@@ -268,6 +273,8 @@ fun ReaderScreen(
                                     isActive = isSettledActive,
                                     autoplayVideo = prefs.autoplayVideo,
                                     onTapPage = { toggleReaderControls() },
+                                    caption = slot.page.caption,
+                                    note = slot.page.note,
                                 )
                             }
                             if (slot.page.pageNumber == 1 && tapBarVisible) {
@@ -588,15 +595,20 @@ private fun SpreadPageContent(
     innerEnd: Dp = 0.dp,
 ) {
     if (page.type == PageMediaType.INTERACTIVE) {
-        InteractivePhysicsPanel(
-            scene = page.scene,
-            title = page.title,
-            isActive = isActive,
-            onTapMargin = onTapPage,
-            innerStart = innerStart,
-            innerEnd = innerEnd,
-            controlsVisible = controlsVisible,
-        )
+        CaptionedPageLayout(
+            page = page,
+            onTapPage = onTapPage,
+        ) {
+            InteractivePhysicsPanel(
+                scene = page.scene,
+                title = page.title,
+                isActive = isActive,
+                onTapMargin = onTapPage,
+                innerStart = innerStart,
+                innerEnd = innerEnd,
+                controlsVisible = controlsVisible,
+            )
+        }
     } else {
         MediaPageView(
             uri = loadedIssue.resolveMediaUri(page.file),
@@ -607,6 +619,8 @@ private fun SpreadPageContent(
             onTapPage = onTapPage,
             innerStart = innerStart,
             innerEnd = innerEnd,
+            caption = page.caption,
+            note = page.note,
         )
     }
 }
