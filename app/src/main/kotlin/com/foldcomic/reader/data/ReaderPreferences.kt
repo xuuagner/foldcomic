@@ -22,7 +22,10 @@ data class ReaderPrefsState(
     val unlockedPages: Set<Int> = setOf(1),
     val hasReachedEndOnce: Boolean = false,
     val activeIssueVersion: Int = 1,
+    val activeIssueId: String = IssueStoragePolicy.BUNDLED_ISSUE_ID,
     val dismissedPromptVersion: Int = 0,
+    val openedIssueIds: Set<String> = emptySet(),
+    val finishedIssueIds: Set<String> = emptySet(),
 ) {
     /** True only when the reader has moved into the issue and has not yet finished it. */
     val isMidIssue: Boolean
@@ -40,7 +43,11 @@ class ReaderPreferences(private val context: Context) {
         val UNLOCKED_PAGES = stringSetPreferencesKey("unlocked_pages")
         val HAS_REACHED_END_ONCE = booleanPreferencesKey("has_reached_end_once")
         val ACTIVE_ISSUE_VERSION = intPreferencesKey("active_issue_version")
+        val ACTIVE_ISSUE_ID = stringPreferencesKey("active_issue_id")
         val DISMISSED_PROMPT_VERSION = intPreferencesKey("dismissed_prompt_version")
+        val OPENED_ISSUE_IDS = stringSetPreferencesKey("opened_issue_ids")
+        val FINISHED_ISSUE_IDS = stringSetPreferencesKey("finished_issue_ids")
+        val LIBRARY_FLAGS_MIGRATED = booleanPreferencesKey("library_flags_migrated")
     }
 
     val state: Flow<ReaderPrefsState> = context.readerDataStore.data.map { prefs ->
@@ -57,6 +64,10 @@ class ReaderPreferences(private val context: Context) {
             else -> SwipeDirection.LTR
         }
 
+        val version = prefs[Keys.ACTIVE_ISSUE_VERSION] ?: 1
+        val storedIssueId = prefs[Keys.ACTIVE_ISSUE_ID]
+        val activeIssueId = storedIssueId?.takeIf { it.isNotBlank() } ?: issueIdForVersion(version)
+
         ReaderPrefsState(
             hasChosenSwipeDirection = prefs[Keys.HAS_CHOSEN_SWIPE] ?: false,
             swipeDirection = direction,
@@ -65,9 +76,30 @@ class ReaderPreferences(private val context: Context) {
             bookmarkedPage = bookmark,
             unlockedPages = unlocked + 1,
             hasReachedEndOnce = prefs[Keys.HAS_REACHED_END_ONCE] ?: false,
-            activeIssueVersion = prefs[Keys.ACTIVE_ISSUE_VERSION] ?: 1,
+            activeIssueVersion = version,
+            activeIssueId = activeIssueId,
             dismissedPromptVersion = prefs[Keys.DISMISSED_PROMPT_VERSION] ?: 0,
+            openedIssueIds = prefs[Keys.OPENED_ISSUE_IDS].orEmpty(),
+            finishedIssueIds = prefs[Keys.FINISHED_ISSUE_IDS].orEmpty(),
         )
+    }
+
+    suspend fun migrateLibraryFlagsIfNeeded() {
+        context.readerDataStore.edit { prefs ->
+            if (prefs[Keys.LIBRARY_FLAGS_MIGRATED] == true) return@edit
+            val version = prefs[Keys.ACTIVE_ISSUE_VERSION] ?: 1
+            val issueId = prefs[Keys.ACTIVE_ISSUE_ID]?.takeIf { it.isNotBlank() } ?: issueIdForVersion(version)
+            prefs[Keys.ACTIVE_ISSUE_ID] = issueId
+            val opened = prefs[Keys.OPENED_ISSUE_IDS].orEmpty().toMutableSet()
+            opened += issueId
+            prefs[Keys.OPENED_ISSUE_IDS] = opened
+            if (prefs[Keys.HAS_REACHED_END_ONCE] == true) {
+                val finished = prefs[Keys.FINISHED_ISSUE_IDS].orEmpty().toMutableSet()
+                finished += issueId
+                prefs[Keys.FINISHED_ISSUE_IDS] = finished
+            }
+            prefs[Keys.LIBRARY_FLAGS_MIGRATED] = true
+        }
     }
 
     suspend fun setInitialSwipeDirection(direction: SwipeDirection) {
@@ -93,6 +125,7 @@ class ReaderPreferences(private val context: Context) {
         pages: Collection<Int>,
         totalPages: Int,
         focusedPage: Int? = null,
+        issueId: String,
     ) {
         if (pages.isEmpty()) return
         context.readerDataStore.edit { prefs ->
@@ -109,6 +142,7 @@ class ReaderPreferences(private val context: Context) {
             prefs[Keys.LAST_READ_PAGE] = primary
             if (validPages.any { it >= totalPages }) {
                 prefs[Keys.HAS_REACHED_END_ONCE] = true
+                markFinishedLocked(prefs, issueId)
             }
         }
     }
@@ -119,9 +153,10 @@ class ReaderPreferences(private val context: Context) {
         }
     }
 
-    suspend fun markReachedEnd() {
+    suspend fun markReachedEnd(issueId: String) {
         context.readerDataStore.edit { prefs ->
             prefs[Keys.HAS_REACHED_END_ONCE] = true
+            markFinishedLocked(prefs, issueId)
         }
     }
 
@@ -148,14 +183,46 @@ class ReaderPreferences(private val context: Context) {
         }
     }
 
-    suspend fun applyNewIssueVersion(newVersion: Int) {
+    suspend fun markIssueOpened(issueId: String) {
         context.readerDataStore.edit { prefs ->
-            prefs[Keys.ACTIVE_ISSUE_VERSION] = newVersion
+            val opened = prefs[Keys.OPENED_ISSUE_IDS].orEmpty().toMutableSet()
+            opened += issueId
+            prefs[Keys.OPENED_ISSUE_IDS] = opened
+        }
+    }
+
+    suspend fun applyOpenedIssue(issueId: String, version: Int, finished: Boolean) {
+        context.readerDataStore.edit { prefs ->
+            prefs[Keys.ACTIVE_ISSUE_ID] = issueId
+            prefs[Keys.ACTIVE_ISSUE_VERSION] = version
             prefs[Keys.LAST_READ_PAGE] = 0
             prefs.remove(Keys.BOOKMARKED_PAGE)
             prefs[Keys.UNLOCKED_PAGES] = setOf("1")
-            prefs[Keys.HAS_REACHED_END_ONCE] = false
+            prefs[Keys.HAS_REACHED_END_ONCE] = finished
             prefs[Keys.DISMISSED_PROMPT_VERSION] = 0
+            val opened = prefs[Keys.OPENED_ISSUE_IDS].orEmpty().toMutableSet()
+            opened += issueId
+            prefs[Keys.OPENED_ISSUE_IDS] = opened
         }
+    }
+
+    suspend fun applyNewIssueVersion(newVersion: Int, issueId: String) {
+        applyOpenedIssue(issueId = issueId, version = newVersion, finished = false)
+    }
+
+    private fun markFinishedLocked(
+        prefs: androidx.datastore.preferences.core.MutablePreferences,
+        issueId: String,
+    ) {
+        val finished = prefs[Keys.FINISHED_ISSUE_IDS].orEmpty().toMutableSet()
+        finished += issueId
+        prefs[Keys.FINISHED_ISSUE_IDS] = finished
+        val opened = prefs[Keys.OPENED_ISSUE_IDS].orEmpty().toMutableSet()
+        opened += issueId
+        prefs[Keys.OPENED_ISSUE_IDS] = opened
+    }
+
+    companion object {
+        fun issueIdForVersion(version: Int): String = "issue-%02d".format(version.coerceAtLeast(1))
     }
 }

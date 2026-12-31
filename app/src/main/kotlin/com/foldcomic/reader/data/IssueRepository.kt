@@ -2,7 +2,9 @@ package com.foldcomic.reader.data
 
 import android.content.Context
 import android.net.Uri
+import com.foldcomic.reader.model.CatalogIssue
 import com.foldcomic.reader.model.IssueManifest
+import com.foldcomic.reader.model.IssuesCatalog
 import com.foldcomic.reader.model.PageMediaType
 import com.foldcomic.reader.model.RemoteIssueIndex
 import kotlinx.coroutines.Dispatchers
@@ -33,9 +35,20 @@ data class LoadedIssue(
     }
 }
 
+data class LibraryIssue(
+    val catalog: CatalogIssue,
+    val isCurrent: Boolean,
+    val isAvailableOffline: Boolean,
+    val isDownloading: Boolean,
+    val showNewBadge: Boolean,
+    val showReadCheck: Boolean,
+    val coverModel: String,
+)
+
 class IssueRepository(
     private val context: Context,
     private val remoteIndexUrl: String = DEFAULT_REMOTE_INDEX_URL,
+    private val remoteCatalogUrl: String = DEFAULT_REMOTE_CATALOG_URL,
 ) {
     private val json = Json {
         ignoreUnknownKeys = true
@@ -45,21 +58,76 @@ class IssueRepository(
     private val issuesRoot: File
         get() = File(context.filesDir, "issues")
 
-    private val currentIssueDir: File
+    private val packsRoot: File
+        get() = File(issuesRoot, "packs")
+
+    private val legacyCurrentDir: File
         get() = File(issuesRoot, "current")
 
-    suspend fun loadActiveIssue(): LoadedIssue = withContext(Dispatchers.IO) {
-        val bundled = readBundledManifest()
-        val downloadedManifestFile = File(currentIssueDir, "issue.json")
-        if (downloadedManifestFile.exists()) {
+    suspend fun migrateLegacyStorage() = withContext(Dispatchers.IO) {
+        packsRoot.mkdirs()
+        val legacyManifest = File(legacyCurrentDir, "issue.json")
+        if (legacyManifest.exists()) {
             runCatching {
-                val downloaded = json.decodeFromString<IssueManifest>(downloadedManifestFile.readText())
-                if (downloaded.version >= bundled.version) {
-                    return@withContext LoadedIssue(manifest = downloaded, baseDir = currentIssueDir)
+                val manifest = json.decodeFromString<IssueManifest>(legacyManifest.readText())
+                val dest = packDir(manifest.issueId)
+                if (dest.exists()) dest.deleteRecursively()
+                if (!legacyCurrentDir.renameTo(dest)) {
+                    legacyCurrentDir.copyRecursively(dest, overwrite = true)
+                    legacyCurrentDir.deleteRecursively()
                 }
             }
         }
-        LoadedIssue(manifest = bundled, baseDir = null)
+        File(issuesRoot, "previous").deleteRecursively()
+        File(issuesRoot, "staging").deleteRecursively()
+        File(issuesRoot, "staging.zip").delete()
+    }
+
+    suspend fun loadBundledIssue(): LoadedIssue = withContext(Dispatchers.IO) {
+        LoadedIssue(manifest = readBundledManifest(), baseDir = null)
+    }
+
+    suspend fun loadIssue(issueId: String): LoadedIssue? = withContext(Dispatchers.IO) {
+        if (issueId == IssueStoragePolicy.BUNDLED_ISSUE_ID) {
+            return@withContext loadBundledIssue()
+        }
+        val dir = packDir(issueId)
+        val manifestFile = File(dir, "issue.json")
+        if (!manifestFile.exists()) return@withContext null
+        runCatching {
+            val manifest = json.decodeFromString<IssueManifest>(manifestFile.readText())
+            LoadedIssue(manifest = manifest, baseDir = dir)
+        }.getOrNull()
+    }
+
+    suspend fun loadActiveIssue(preferredIssueId: String?): LoadedIssue = withContext(Dispatchers.IO) {
+        migrateLegacyStorage()
+        preferredIssueId?.let { loadIssue(it) }?.let { return@withContext it }
+
+        val newestLocal = localPackIds()
+            .mapNotNull { id -> loadIssue(id)?.let { id to it } }
+            .maxByOrNull { it.second.manifest.issueNumber }
+            ?.second
+        newestLocal ?: loadBundledIssue()
+    }
+
+    suspend fun newestKnownVersion(): Int = withContext(Dispatchers.IO) {
+        val bundledVersion = readBundledManifest().version
+        val localVersions = localPackIds().mapNotNull { issueId ->
+            loadIssue(issueId)?.manifest?.version
+        }
+        (localVersions + bundledVersion).maxOrNull() ?: bundledVersion
+    }
+
+    suspend fun loadCatalog(): IssuesCatalog = withContext(Dispatchers.IO) {
+        val bundled = readBundledCatalog()
+        if (remoteCatalogUrl.isBlank() || remoteCatalogUrl.contains("YOUR_GITHUB_USER")) {
+            return@withContext bundled
+        }
+        val remote = runCatching {
+            IssueCatalogParser.parse(httpGetString(remoteCatalogUrl))
+        }.getOrNull()
+        if (remote == null || remote.issues.isEmpty()) bundled else IssueCatalogParser.merge(remote, bundled)
     }
 
     suspend fun checkForUpdate(currentVersion: Int): UpdateCheckResult = withContext(Dispatchers.IO) {
@@ -80,50 +148,139 @@ class IssueRepository(
     }
 
     suspend fun downloadAndInstallUpdate(remoteIndex: RemoteIssueIndex): Result<LoadedIssue> =
+        downloadAndInstallPack(
+            issueId = remoteIndex.issueId,
+            bundleZipUrl = remoteIndex.bundleZipUrl,
+        )
+
+    suspend fun downloadAndInstallPack(issueId: String, bundleZipUrl: String): Result<LoadedIssue> =
         withContext(Dispatchers.IO) {
             runCatching {
+                require(bundleZipUrl.isNotBlank()) { "Issue $issueId has no download URL" }
                 issuesRoot.mkdirs()
+                packsRoot.mkdirs()
                 val stagingZip = File(issuesRoot, "staging.zip")
                 val stagingDir = File(issuesRoot, "staging")
                 if (stagingDir.exists()) stagingDir.deleteRecursively()
                 stagingDir.mkdirs()
 
-                downloadFile(remoteIndex.bundleZipUrl, stagingZip)
+                downloadFile(bundleZipUrl, stagingZip)
                 unzipSafely(stagingZip, stagingDir)
                 stagingZip.delete()
 
-                val manifestFile = File(stagingDir, "issue.json")
-                require(manifestFile.exists()) { "Downloaded issue pack is missing issue.json" }
-                val manifest = json.decodeFromString<IssueManifest>(manifestFile.readText())
-                require(File(stagingDir, manifest.coverFront).exists()) { "Missing coverFront asset" }
-                require(File(stagingDir, manifest.coverBack).exists()) { "Missing coverBack asset" }
-                manifest.pages.forEach { page ->
-                    if (page.type == PageMediaType.INTERACTIVE) {
-                        require(page.scene.isNotBlank()) { "Interactive page ${page.pageNumber} missing scene" }
-                    } else {
-                        require(File(stagingDir, page.file).exists()) { "Missing page asset: ${page.file}" }
-                    }
+                val manifest = validatePack(stagingDir)
+                require(manifest.issueId == issueId || issueId.isBlank()) {
+                    "Downloaded pack id ${manifest.issueId} did not match $issueId"
                 }
 
-                // Swap atomically: delete old downloaded issue only after staging is verified
-                val backupDir = File(issuesRoot, "previous")
-                if (backupDir.exists()) backupDir.deleteRecursively()
-                if (currentIssueDir.exists()) {
-                    currentIssueDir.renameTo(backupDir)
+                val dest = packDir(manifest.issueId)
+                if (dest.exists()) dest.deleteRecursively()
+                if (!stagingDir.renameTo(dest)) {
+                    stagingDir.copyRecursively(dest, overwrite = true)
+                    stagingDir.deleteRecursively()
                 }
-                if (!stagingDir.renameTo(currentIssueDir)) {
-                    if (backupDir.exists()) backupDir.renameTo(currentIssueDir)
-                    error("Failed to activate downloaded issue")
-                }
-                if (backupDir.exists()) backupDir.deleteRecursively()
-
-                LoadedIssue(manifest = manifest, baseDir = currentIssueDir)
+                LoadedIssue(manifest = manifest, baseDir = dest)
             }
         }
+
+    suspend fun ensureNewestPacksOffline(catalog: IssuesCatalog, openIssueId: String?) =
+        withContext(Dispatchers.IO) {
+            IssueStoragePolicy.missingNewestPacks(localPackIds(), catalog).forEach { issue ->
+                downloadAndInstallPack(issue.issueId, issue.bundleZipUrl)
+            }
+            evictSurplusPacks(catalog, openIssueId)
+        }
+
+    suspend fun evictSurplusPacks(catalog: IssuesCatalog, openIssueId: String?) =
+        withContext(Dispatchers.IO) {
+            val evict = IssueStoragePolicy.packsToEvict(
+                localPackIds = localPackIds(),
+                catalog = catalog,
+                openIssueId = openIssueId,
+            )
+            evict.forEach { packDir(it).deleteRecursively() }
+        }
+
+    fun localPackIds(): Set<String> {
+        val dirs = packsRoot.listFiles()?.filter { it.isDirectory && File(it, "issue.json").exists() }.orEmpty()
+        return dirs.map { it.name }.toSet()
+    }
+
+    fun isAvailableOffline(issueId: String, catalog: IssuesCatalog): Boolean {
+        if (IssueStoragePolicy.isBundled(issueId, catalog)) return true
+        return File(packDir(issueId), "issue.json").exists()
+    }
+
+    fun resolveCoverModel(issue: CatalogIssue, catalog: IssuesCatalog): String {
+        if (IssueStoragePolicy.isBundled(issue)) {
+            return "file:///android_asset/bundled_issue/cover_front.webp"
+        }
+        val localCover = File(packDir(issue.issueId), "cover_front.webp")
+        if (localCover.exists()) {
+            return Uri.fromFile(localCover).toString()
+        }
+        val bundledCover = "library_covers/${issue.issueId}.webp"
+        val hasBundledCover = runCatching {
+            context.assets.open(bundledCover).close()
+            true
+        }.getOrDefault(false)
+        if (hasBundledCover) {
+            return "file:///android_asset/$bundledCover"
+        }
+        return issue.coverImageUrl
+    }
+
+    fun buildLibraryIssues(
+        catalog: IssuesCatalog,
+        currentIssueId: String,
+        openedIssueIds: Set<String>,
+        finishedIssueIds: Set<String>,
+        downloadingIssueId: String?,
+    ): List<LibraryIssue> {
+        val orderedIds = IssueBadgePolicy.pinnedLibraryOrder(
+            issueIdsInCatalogOrder = catalog.sortedByIssueNumber().map { it.issueId },
+            currentIssueId = currentIssueId,
+        )
+        return orderedIds.mapNotNull { issueId ->
+            val issue = catalog.findById(issueId) ?: return@mapNotNull null
+            LibraryIssue(
+                catalog = issue,
+                isCurrent = issue.issueId == currentIssueId,
+                isAvailableOffline = isAvailableOffline(issue.issueId, catalog),
+                isDownloading = downloadingIssueId == issue.issueId,
+                showNewBadge = IssueBadgePolicy.showNewBadge(issue.issueId, openedIssueIds),
+                showReadCheck = IssueBadgePolicy.showReadCheck(issue.issueId, finishedIssueIds),
+                coverModel = resolveCoverModel(issue, catalog),
+            )
+        }
+    }
+
+    private fun packDir(issueId: String): File = File(packsRoot, issueId)
+
+    private fun validatePack(dir: File): IssueManifest {
+        val manifestFile = File(dir, "issue.json")
+        require(manifestFile.exists()) { "Downloaded issue pack is missing issue.json" }
+        val manifest = json.decodeFromString<IssueManifest>(manifestFile.readText())
+        require(File(dir, manifest.coverFront).exists()) { "Missing coverFront asset" }
+        require(File(dir, manifest.coverBack).exists()) { "Missing coverBack asset" }
+        manifest.pages.forEach { page ->
+            if (page.type == PageMediaType.INTERACTIVE) {
+                require(page.scene.isNotBlank()) { "Interactive page ${page.pageNumber} missing scene" }
+            } else {
+                require(File(dir, page.file).exists()) { "Missing page asset: ${page.file}" }
+            }
+        }
+        return manifest
+    }
 
     private fun readBundledManifest(): IssueManifest {
         val raw = context.assets.open("bundled_issue/issue.json").bufferedReader().use { it.readText() }
         return json.decodeFromString(raw)
+    }
+
+    private fun readBundledCatalog(): IssuesCatalog {
+        val raw = context.assets.open("issues-index.json").bufferedReader().use { it.readText() }
+        return IssueCatalogParser.parse(raw)
     }
 
     private fun httpGetString(urlString: String): String {
@@ -145,7 +302,7 @@ class IssueRepository(
     private fun downloadFile(urlString: String, target: File) {
         val conn = (URL(urlString).openConnection() as HttpURLConnection).apply {
             connectTimeout = 8_000
-            readTimeout = 20_000
+            readTimeout = 30_000
             instanceFollowRedirects = true
         }
         try {
@@ -187,5 +344,7 @@ class IssueRepository(
     companion object {
         const val DEFAULT_REMOTE_INDEX_URL =
             "https://raw.githubusercontent.com/xuuagner/foldcomic/main/latest-issue.json"
+        const val DEFAULT_REMOTE_CATALOG_URL =
+            "https://raw.githubusercontent.com/xuuagner/foldcomic/main/issues-index.json"
     }
 }

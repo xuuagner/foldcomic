@@ -4,6 +4,8 @@ FoldComic is a lightweight native Android comic reader built with Kotlin and Jet
 
 On a folded cover screen the reader shows a single page. Unfolded, it opens a face-down cover spread and two-page spreads across the hinge. Issues can mix WebP/PNG/JPG art, animated GIFs, MP4 motion panels, and interactive physics scenes. A tap reveals Contents and Bookmark; progress resumes automatically.
 
+After finishing an issue, the end menu includes **Library**. That cover grid lists every issue in `issues-index.json`, pins the issue you are reading at the top, and uses two columns on the unfolded inner screen or one column on the cover screen. The three newest issues stay on the device for offline reading; older packs download when you tap them. Issue #1 stays bundled. `latest-issue.json` still describes only the newest issue so older installed builds keep receiving update prompts.
+
 ## Install the latest release
 
 1. Open [GitHub Releases](https://github.com/xuuagner/foldcomic/releases).

@@ -26,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -66,6 +67,7 @@ private enum class ActiveModal {
     CONTENTS,
     CREDITS,
     SETTINGS,
+    LIBRARY,
 }
 
 @Composable
@@ -101,23 +103,37 @@ fun ReaderScreen(
         )
     }
 
-    var currentLogicalPage by rememberSaveable(loadedIssue.manifest.version) {
+    var currentLogicalPage by rememberSaveable(loadedIssue.manifest.issueId) {
         mutableIntStateOf(prefs.lastReadPage)
     }
 
-    val initialSlotIndex = remember(loadedIssue.manifest.version) {
+    val initialSlotIndex = remember(loadedIssue.manifest.issueId) {
         ReaderSpreadModel.slotIndexForLogicalPage(prefs.lastReadPage, slots)
     }
-
-    val pagerState = rememberPagerState(
-        initialPage = initialSlotIndex,
-        pageCount = { slots.size },
-    )
 
     val scope = rememberCoroutineScope()
     var tapBarVisible by remember { mutableStateOf(false) }
     var menuExpanded by remember { mutableStateOf(false) }
     var activeModal by remember { mutableStateOf(ActiveModal.NONE) }
+
+    val pagerState = key(loadedIssue.manifest.issueId) {
+        rememberPagerState(
+            initialPage = initialSlotIndex,
+            pageCount = { slots.size },
+        )
+    }
+
+    LaunchedEffect(loadedIssue.manifest.issueId) {
+        currentLogicalPage = prefs.lastReadPage
+        val targetSlot = ReaderSpreadModel.slotIndexForLogicalPage(prefs.lastReadPage, slots)
+        if (pagerState.currentPage != targetSlot) {
+            pagerState.scrollToPage(targetSlot)
+        }
+        activeModal = ActiveModal.NONE
+        tapBarVisible = false
+        menuExpanded = false
+    }
+
     var settledSpreadMode by remember { mutableStateOf(foldableState.isUnfoldedSpreadMode) }
     val isFoldTransition = settledSpreadMode != foldableState.isUnfoldedSpreadMode
     val pendingFoldAlign = remember { mutableStateOf(false) }
@@ -293,6 +309,10 @@ fun ReaderScreen(
                             },
                             onOpenCredits = { activeModal = ActiveModal.CREDITS },
                             onOpenSettings = { activeModal = ActiveModal.SETTINGS },
+                            onOpenLibrary = {
+                                viewModel.refreshLibrary()
+                                activeModal = ActiveModal.LIBRARY
+                            },
                             onApplyPendingUpdate = { viewModel.applyPendingUpdateNow() },
                         )
                     }
@@ -422,6 +442,21 @@ fun ReaderScreen(
                     onToggleSwipeDirection = { viewModel.setSwipeDirection(it) },
                     onToggleAutoplayVideo = { viewModel.setAutoplayVideo(it) },
                     onCheckUpdate = { viewModel.checkForUpdateManually() },
+                    onClose = { activeModal = ActiveModal.NONE },
+                )
+            }
+
+            ActiveModal.LIBRARY -> {
+                LibraryOverlay(
+                    issues = uiState.libraryIssues,
+                    isUnfoldedInnerScreen = foldableState.isUnfoldedSpreadMode,
+                    onOpenIssue = { issueId ->
+                        if (issueId == loadedIssue.manifest.issueId) {
+                            activeModal = ActiveModal.NONE
+                        } else {
+                            viewModel.openLibraryIssue(issueId)
+                        }
+                    },
                     onClose = { activeModal = ActiveModal.NONE },
                 )
             }

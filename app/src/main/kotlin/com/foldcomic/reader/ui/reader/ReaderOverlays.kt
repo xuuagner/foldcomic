@@ -370,6 +370,7 @@ fun EndOfIssueMenuScreen(
     onRestartIssue: () -> Unit,
     onOpenCredits: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenLibrary: () -> Unit,
     onApplyPendingUpdate: () -> Unit,
 ) {
     Box(
@@ -453,6 +454,7 @@ fun EndOfIssueMenuScreen(
                 EndMenuActionRow(label = "Restart", onClick = onRestartIssue)
                 EndMenuActionRow(label = "Credits", onClick = onOpenCredits)
                 EndMenuActionRow(label = "Settings", onClick = onOpenSettings)
+                EndMenuActionRow(label = "Library", onClick = onOpenLibrary)
             }
         }
     }
